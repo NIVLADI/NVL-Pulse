@@ -1,4 +1,4 @@
-import {timeline,stamp,analyze,defaults,guidance,endpoint,request} from './core.js'
+import {timeline,stamp,analyze,defaults,guidance,endpoint,request,listModels} from './core.js'
 const context=()=>SillyTavern.getContext()
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag)
@@ -22,7 +22,6 @@ export function draw(parent,row){
  if(!row.error)add(body,'small','Время сцены · '+stamp(row.now))
  for(const x of list){
  const a=add(body,'article')
- a.style.setProperty('--tone',x.value>=85?'#ff8b95':x.value>=65?'#ffc38b':x.value>=40?'#b4b1ff':'#76dec9')
  const h=add(a,'div','','pulse-header')
  add(h,'b',x.person+' · '+x.name)
  add(a,'small','Тело '+x.percent+' · Тяга '+x.mind+'% · Контроль '+x.control+'%')
@@ -32,48 +31,128 @@ export function draw(parent,row){
  }
 }
 function init(){
- const root=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'details','', 'pulse-card')
- add(root,'summary','◈ NVL Pulse · Фоновый отыгрыш')
+ const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
+ drawer.id='nvl-pulse'
+ const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
+ add(header,'b','NVL Pulse')
+ add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
+ const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
- add(box,'summary','Подключение к модели')
+ add(box,'summary','Подключение')
  const config=context().extensionSettings.pulseDirect??={}
- let api={url:config.url||'',model:config.model||'',key:''}
+ let api={chat:!!config.chat,url:config.url||'',model:config.model||'',key:''}
+ box.open=!api.chat&&(!api.url||!!config.needsKey)
+ const mode=add(add(box,'label','Модель для анализа'),'select','','text_pole')
+ add(mode,'option','Отдельное подключение').value='direct'
+ add(mode,'option','Модель чата').value='chat'
+ mode.value=api.chat?'chat':'direct'
+ const direct=add(box,'div')
+ const provider=add(add(direct,'label','Подключение'),'select','','text_pole')
+ add(provider,'option','Свой адрес (OpenAI-совместимый)').value=''
+ add(provider,'option','OpenRouter').value='https://openrouter.ai/api/v1'
+ add(provider,'option','OpenAI').value='https://api.openai.com/v1'
+ if([...provider.options].some(o=>o.value===api.url))provider.value=api.url
+
  function input(title,initial,type='text'){
- const f=add(add(box,'label',title),'input','','text_pole')
+ const f=add(add(direct,'label',title),'input','','text_pole')
  f.type=type
  f.autocomplete='off'
+ f.spellcheck=false
  f.value=initial
  return f
  }
- const url=input('Базовый URL API',api.url)
+ const url=input('Адрес API или прокси',api.url,'url')
  url.placeholder='https://openrouter.ai/api/v1'
- const model=input('Модель',api.model)
- model.placeholder='ID модели у провайдера'
- const key=input('Ключ API на эту сессию','','password')
- add(box,'small','OpenAI Chat Completions · нужен доступ из браузера (CORS). Ключ действует до перезагрузки. Для локального сервера можно оставить пустым.')
+ const key=input('API-ключ или пароль прокси','','password')
+ key.placeholder='До перезагрузки страницы'
+ add(direct,'small','Укажи доверенный адрес, обычно с /v1. Ключ отправляется на этот сервер.')
  const message=add(box,'small')
- url.oninput=()=>{key.value=''}
- function apply(){
- try{endpoint(url.value.trim())}catch{message.textContent='Укажите HTTPS или локальный URL без параметров.';return false}
- if(!model.value.trim()){message.textContent='Укажите модель';return false}
- pending?.abort()
- api={url:url.value.trim(),model:model.value.trim(),key:key.value.trim()}
- Object.assign(config,{url:api.url,model:api.model,needsKey:!!api.key})
- key.value=''
- context().saveSettingsDebounced()
- message.textContent='Настройки применены. '+(api.key?'Ключ в памяти.':'Без ключа.')
- refresh()
- return true
+ message.setAttribute('role','status')
+ let revision=0
+ function draft(){
+ if(mode.value==='chat')return {...api,chat:true}
+ const base=url.value.trim()
+ endpoint(base)
+ return {url:base,key:key.value.trim()||(base===api.url?api.key:''),model:model.value.trim()}
  }
- button(box,'Применить',apply)
- button(box,'Проверить сохранённое подключение',async()=>{
- if(!api.url||!api.model){message.textContent='Сначала примените настройки';return}
- message.textContent='Проверяю сохранённые настройки…'
- try{await request(api,[{role:'user',content:'Reply OK'}],AbortSignal.timeout(20000),12);message.textContent='Модель отвечает'}
- catch(e){message.textContent='Ошибка подключения. Проверьте адрес, CORS и ключ. '+(/^HTTP/.test(e.message)?e.message:'')}
+ const load=button(direct,'Загрузить список моделей',async()=>{
+ const token=++revision
+ load.disabled=true
+ message.textContent='Загружаю список…'
+ try{
+ const ids=await listModels(draft(),AbortSignal.timeout(20000))
+ if(token!==revision)return
+ resetList()
+ for(const id of ids)add(select,'option',id).value=id
+ select.disabled=!ids.length
+ select.parentElement.hidden=!ids.length
+ if(ids.includes(model.value.trim()))select.value=model.value.trim()
+ message.textContent=ids.length?'Доступно моделей по ответу сервера — '+ids.length:'Список пуст. Введи ID вручную.'
+ }catch(e){
+ if(token===revision)message.textContent=(/^HTTP/.test(e.message)?e.message+'. ':'')+'Проверь адрес, ключ и CORS. Если /models недоступен, введи ID вручную.'
+ }finally{if(token===revision)load.disabled=false}
  })
- button(box,'Забыть ключ',()=>{key.value='';api.key='';pending?.abort();message.textContent='Ключ удалён';refresh()})
- const ui=add(root,'div')
+ const select=add(add(direct,'label','Модели сервера'),'select','','text_pole')
+ function resetList(){
+ select.replaceChildren()
+ add(select,'option','Выбрать модель…').value=''
+ select.disabled=true
+ select.parentElement.hidden=true
+ }
+ resetList()
+ const model=input('ID модели',api.model)
+ model.placeholder='Введи ID или загрузи список'
+ direct.insertBefore(model.parentElement,load)
+ provider.onchange=()=>{
+ url.value=provider.value
+ url.readOnly=!!provider.value
+ key.value=''
+ model.value=''
+ invalidate()
+ }
+ url.readOnly=!!provider.value
+ mode.onchange=()=>{direct.hidden=mode.value==='chat';invalidate()}
+ mode.onchange()
+ select.onchange=()=>{if(select.value)model.value=select.value}
+ model.oninput=()=>{select.value=model.value.trim()}
+ function invalidate(){
+ revision++
+ load.disabled=false
+ resetList()
+ message.textContent=''
+ }
+ key.oninput=invalidate
+ url.oninput=()=>{key.value='';invalidate()}
+ const actions=add(box,'div','','pulse-actions')
+ button(actions,'Применить',()=>{
+ let next
+ try{next=draft()}catch{message.textContent='Укажи HTTPS или локальный URL без параметров.';return}
+ if(!next.chat&&!next.model){message.textContent='Выбери модель или введи её ID.';return}
+ pending?.abort()
+ api=next
+ config.chat=!!api.chat
+ if(!api.chat)Object.assign(config,{url:api.url,model:api.model,needsKey:!!api.key})
+ key.value=''
+ key.placeholder=api.key?'Ключ в памяти вкладки':'До перезагрузки страницы'
+ context().saveSettingsDebounced()
+ message.textContent=api.chat?'Используется модель чата.':'Настройки применены. '+(api.key?'Ключ в памяти.':'Без ключа.')
+ refresh()
+ })
+ button(actions,'Проверить подключение',async()=>{
+ try{
+ const next=draft()
+ if(!next.chat&&!next.model){message.textContent='Сначала выбери модель.';return}
+ message.textContent='Проверяю подключение…'
+ await request(next,[{role:'user',content:'Reply OK'}],AbortSignal.timeout(20000),12)
+ message.textContent='Модель отвечает. Для сохранения нажми «Применить».'
+ }catch(e){message.textContent='Проверь адрес, CORS и ключ. '+(/^HTTP/.test(e.message)?e.message:'')}
+ })
+ button(actions,'Забыть ключ',()=>{key.value='';key.placeholder='До перезагрузки страницы';api.key='';pending?.abort();invalidate();message.textContent='Ключ удалён';refresh()})
+ const main=add(root,'details')
+ add(main,'summary','Главное')
+ root.insertBefore(main,box)
+ main.open=!box.open
+ const ui=add(main,'div')
  ui.id='pulse-ui'
  let timer, pending, notice=""
  function refresh(autoId=null){
@@ -114,9 +193,9 @@ function init(){
  panel.onchange=()=>{data.panels=panel.checked;save()}
  const slot=JSON.stringify([c.groupId,c.characterId,c.chatId])
  const prefs=(config.chats??={})[slot]??={}
- const ready=!!api.url&&!!api.model&&(!config.needsKey||!!api.key)
- if(config.needsKey&&!api.key)add(ui,'small','Введите ключ в подключении для этой сессии.')
- const target=JSON.stringify([api.url,api.model])
+ const ready=api.chat||!!api.url&&!!api.model&&(!config.needsKey||!!api.key)
+ if(!api.chat&&config.needsKey&&!api.key)add(ui,'small','Введите ключ в подключении для этой сессии.')
+ const target=api.chat?"chat":JSON.stringify([api.url,api.model])
  const labelAuto=add(ui,'label')
  const toggle=add(labelAuto,'input')
  toggle.type='checkbox'

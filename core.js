@@ -126,6 +126,14 @@ export function endpoint(base){
  return u.href.replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions'
 }
 export async function request(api,messages,signal,max_tokens){
+ if(api.chat){
+ const text=await SillyTavern.getContext().generateRaw({
+ prompt:messages.find(m=>m.role==='user').content,
+ systemPrompt:messages.find(m=>m.role==='system')?.content||'',
+ responseLength:max_tokens,trimNames:false})
+ if(signal.aborted||!text?.trim())throw Error('empty')
+ return text.trim()
+ }
  const headers={'Content-Type':'application/json'}
  if(api.key)headers.Authorization='Bearer '+api.key
  const response=await fetch(endpoint(api.url),{method:'POST',headers,signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',body:JSON.stringify({model:api.model,messages,max_tokens,stream:false})})
@@ -146,4 +154,16 @@ export async function analyze(c,api,row,signal){
  const {present,shown,body,mind,control}=x
  return {id,present,shown,body:present?body:0,mind:present?mind:0,control:present?control:0,reason:x.reason.slice(0,160)}
  })
+}
+
+export async function listModels(api,signal){
+ const url=endpoint(api.url).replace(/\/chat\/completions$/, '/models')
+ const headers=api.key?{Authorization:'Bearer '+api.key}:{}
+ const response=await fetch(url,{headers,signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'})
+ if(!response.ok)throw Error('HTTP '+response.status)
+ const result=await response.json()
+ const models=result?.data??result?.models??result
+ if(!Array.isArray(models))throw Error('format')
+ const ids=models.map(m=>typeof m==='string'?m:m?.id??m?.name)
+ return [...new Set(ids.filter(id=>typeof id==='string'&&id.trim()).map(id=>id.trim()))].sort((a,b)=>a.localeCompare(b))
 }
