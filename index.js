@@ -17,20 +17,33 @@ function button(parent,label,fn){
 function draw(parent,row,c,status){
  const list=visible(row,c)
  if(!list.length)return
- const card=add(parent,'details','','pulse-card pulse-scene')
- add(card,'summary','◈ Пульс')
- const body=add(card,'div','','pulse-brief')
+ const card=add(parent,'aside','','pulse-card pulse-scene')
+ const short=add(card,'details','','pulse-summary')
+ add(short,'summary','◈ Пульс')
+ const brief=add(short,'div','','pulse-brief')
  const groups=new Map()
  for(const x of list){
- const group=groups.get(x.person)||[]
- group.push(x)
- groups.set(x.person,group)
+ const items=groups.get(x.person)||[]
+ items.push(x)
+ groups.set(x.person,items)
  }
  for(const [person,items] of groups){
- const group=add(body,'section','','pulse-person')
- add(group,'b',person)
+ const line=add(brief,'div')
+ add(line,'b',person+' · ')
  const latest=items.find(x=>x.event?.reason)||items.find(x=>x.id===row.id&&x.initialReason)
- add(group,'p',latest?.event?.reason||latest?.initialReason||items[0].effect||'Состояние без заметных изменений.')
+ line.append(latest?.event?.reason||latest?.initialReason||items[0].effect||'Без заметных изменений.')
+ }
+ const open=button(card,'◈',()=>{
+ const dialog=add(document.body,'dialog','','popup pulse-dialog')
+ dialog.onclose=()=>dialog.remove()
+ const close=button(dialog,'Закрыть',()=>dialog.close())
+ close.classList.add('pulse-close')
+ add(dialog,'h3','Пульс · подробности')
+ for(const [person,items] of groups){
+ const group=add(dialog,'section','','pulse-person')
+ add(group,'h4',person)
+ const latest=items.find(x=>x.event?.reason)||items.find(x=>x.id===row.id&&x.initialReason)
+ add(group,'p',latest?.event?.reason||latest?.initialReason||items[0].effect||'Без заметных изменений.')
  for(const x of items){
  const detail=add(group,'details','','pulse-dependency')
  add(detail,'summary',x.name+' · '+x.state)
@@ -45,12 +58,17 @@ function draw(parent,row,c,status){
  add(inside,'small','Последний раз · '+x.last)
  }
  }
+ dialog.showModal()
+ })
+ open.classList.add('pulse-orb')
+ open.title='Подробности состояния'
+ open.setAttribute('aria-label',open.title)
 }
 function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.4.0')
+ add(header,'b','NVLD-Pulse · 3.5.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
