@@ -160,11 +160,12 @@ export async function request(api,messages,signal,max_tokens){
  return text.trim()
 }
 export function initialSource(c,count){
- if(![0,5,10,15,20].includes(count))throw Error('count')
+ const options=typeof count==='number'?{bot:true,player:true,chat:count>0,count}:count
+ if(![5,10,15,20].includes(options.count))throw Error('count')
  const fields=c.getCharacterCardFields?.()||c.characters?.[c.characterId]||{}
- const bot=[fields.description,fields.personality,fields.scenario].filter(Boolean).join('\n')
- const player=fields.persona||c.powerUserSettings?.persona_description||''
- const messages=count?c.chat.filter(m=>!m.is_system&&m.mes?.trim()).slice(-count).map(m=>({author:m.name,text:m.mes})):[]
+ const bot=options.bot?[fields.description,fields.personality,fields.scenario].filter(Boolean).join('\n'):''
+ const player=options.player?(fields.persona||c.powerUserSettings?.persona_description||''):''
+ const messages=options.chat?c.chat.filter(m=>!m.is_system&&m.mes?.trim()).slice(-options.count).map(m=>({author:m.name,text:m.mes})):[]
  return {bot,player,messages}
 }
 export async function analyze(c,api,row,signal,source=null){

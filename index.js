@@ -175,7 +175,7 @@ function init(){
  const main=add(root,'details')
  add(main,'summary','Главное')
  root.insertBefore(main,box)
- main.open=true
+ main.open=false
  const ui=add(main,'div')
  ui.id='pulse-ui'
  let timer, pending, notice='',expanded=false
@@ -244,29 +244,41 @@ function init(){
  const available=!!ready
  const start=add(ui,'div','','pulse-start')
  add(start,'b','Первоначальный анализ')
- const count=add(add(start,'label','Последние сообщения'),'select','','text_pole')
- for(const n of [0,5,10,15,20])add(count,'option',n?String(n):'Только карточки').value=String(n)
- count.value=String(prefs.count??0)
+ const controls={}
+ for(const [key,title,checked] of [['bot','Карточка бота',true],['player','Карточка юзер',true],['chat','Анализ чата',false]]){
+ const label=add(start,'label')
+ const input=add(label,'input')
+ input.type='checkbox'
+ input.checked=prefs['scan_'+key]??checked
+ label.append(' '+title)
+ input.onchange=()=>{prefs['scan_'+key]=input.checked;c.saveSettingsDebounced();countLabel.hidden=!controls.chat.checked}
+ controls[key]=input
+ }
+ const countLabel=add(start,'label','Количество сообщений')
+ const count=add(countLabel,'select','','text_pole')
+ for(const n of [5,10,15,20])add(count,'option',String(n)).value=String(n)
+ count.value=String(prefs.count||5)
+ countLabel.hidden=!controls.chat.checked
  count.onchange=()=>{prefs.count=+count.value;c.saveSettingsDebounced()}
- add(start,'small','Модель получит описание, характер и сценарий бота, активную персону и выбранные сообщения. Новые записи сохранятся автоматически.')
- button(start,'Определить зависимости',()=>run(+count.value)).disabled=!available||!!pending
+ add(start,'small','Отмеченные источники отправляются модели. Новые записи сохраняются автоматически.')
+ button(start,'Определить зависимости',()=>run({bot:controls.bot.checked,player:controls.player.checked,chat:controls.chat.checked,count:+count.value})).disabled=!available||!!pending
  if(!ready)add(start,'small','Сначала настрой подключение.')
 
- async function run(count=null){
+ async function run(selection=null){
  if(pending||!available)return
  const controller=new AbortController()
  pending=controller
  const timeout=setTimeout(()=>controller.abort(),60000)
- notice=count===null?'Анализ сцены…':'Читаю карточки…'
+ notice=selection===null?'Анализ сцены…':'Читаю выбранные источники…'
  const connection=api
  const version=JSON.stringify(data.rules)
  refresh()
  try{
- const source=count===null?null:initialSource(c,count)
+ const source=selection===null?null:initialSource(c,selection)
  if(source&&!source.bot&&!source.player&&!source.messages.length){notice='Нет описаний или сообщений для анализа.';return}
  const {changes,discoveries}=await analyze(c,connection,row,controller.signal,source)
  const current=context()
- if(controller.signal.aborted||current.chatId!==c.chatId||current.chatMetadata!==c.chatMetadata||api!==connection||JSON.stringify(data.rules)!==version||timeline(current.chat,data.rules).findLast(Boolean)?.key!==row.key||source&&JSON.stringify(initialSource(current,count))!==JSON.stringify(source)){if(pending===controller)notice='Данные изменились. Повтори анализ.';return}
+ if(controller.signal.aborted||current.chatId!==c.chatId||current.chatMetadata!==c.chatMetadata||api!==connection||JSON.stringify(data.rules)!==version||timeline(current.chat,data.rules).findLast(Boolean)?.key!==row.key||source&&JSON.stringify(initialSource(current,selection))!==JSON.stringify(source)){if(pending===controller)notice='Данные изменились. Повтори анализ.';return}
  data.events??={}
  const results=source?[...(data.events[row.key]||[])]:changes
  for(const x of discoveries){
