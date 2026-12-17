@@ -53,7 +53,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVL Pulse')
+ add(header,'b','NVL Pulse · 3.2.2')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -174,7 +174,7 @@ function init(){
  button(actions,'Забыть ключ',()=>{key.value='';key.placeholder='Введите ключ';context().accountStorage?.removeItem('nvl-pulse-v1');api.key='';pending?.abort();invalidate();message.textContent='Ключ удалён';refresh()})
  const main=add(root,'details')
  add(main,'summary','Главное')
- root.insertBefore(main,box)
+ root.append(main)
  main.open=false
  const ui=add(main,'div')
  ui.id='pulse-ui'
@@ -289,8 +289,9 @@ function init(){
  if(!source||discoveries.length)data.events[row.key]=results
  notice=source?'Добавлено записей — '+discoveries.length+'. Прочитано сообщений — '+source.messages.length+(!source.player?' · Нет описания персоны.':'')+(!source.bot?' · Нет описания бота.':''):!results.length?'В сцене нет подтверждённых зависимостей.':''
  save()
- }catch{
- if(pending===controller)notice='Не удалось получить анализ. Проверьте подключение и поддержку JSON. Предыдущие значения сохранены.'
+ }catch(error){
+ console.warn('[NVL Pulse] Анализ не выполнен',error)
+ if(pending===controller)notice=error.name==='AbortError'?'Время ожидания модели истекло. Попробуй меньше сообщений.':error.message==='json'||error.message==='format'?'Модель вернула неполный или неверный JSON. Попробуй меньше сообщений или другую модель.':'Ошибка подключения к модели. Проверь адрес, ключ и доступность сервера.'
  }finally{
  clearTimeout(timeout)
  if(pending===controller){pending=null;refresh()}
