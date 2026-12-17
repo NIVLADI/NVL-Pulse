@@ -88,6 +88,8 @@ function draw(parent,row,c,status){
  data.events[row.key]=events
  c.saveMetadataDebounced()
  dialog.close()
+ card.remove()
+ draw(parent,timeline(c.chat,data.rules,data.events)[row.id],c)
  }
  })
  }
