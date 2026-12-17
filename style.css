@@ -66,3 +66,10 @@ dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;backgr
 .pulse-dialog .pulse-dependency {margin:.4em 0;padding:.3em .5em;border:1px solid var(--SmartThemeBorderColor,currentColor);border-radius:.5em}
 .pulse-dialog .pulse-dependency summary {cursor:pointer}
 .pulse-dialog progress {display:block;width:100%;height:.55em;margin:.1em 0 .6em}
+#chat .pulse-scene {
+    background: rgba(0,0,0,0.18);
+    padding: 8px 12px;
+    border-radius: 8px;
+    margin: 8px 0;
+}
+#chat .pulse-scene .pulse-orb { right: 8px; top: 8px; }
