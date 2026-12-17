@@ -77,3 +77,12 @@ dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;backgr
 .pulse-dialog .pulse-editor label {display:grid;gap:.2em}
 .pulse-dialog .pulse-editor textarea {width:100%;min-height:4.5em;resize:vertical}
 .pulse-dialog .pulse-editor button {width:auto;margin:.2em}
+#chat .pulse-scene .pulse-orb {right:clamp(10px,2vw,18px);top:50%;transform:translateY(-50%);flex:none}
+#nvl-pulse .pulse-alert b {animation:pulse-notice 2.4s ease-in-out infinite}
+@keyframes pulse-notice {50%{text-shadow:0 0 9px #b58aff;color:#c9a8ff}}
+@media (prefers-reduced-motion:reduce){#nvl-pulse .pulse-alert b{animation:none;color:#c9a8ff}}
+.pulse-dialog {max-height:80dvh;overflow-y:auto;overscroll-behavior:contain}
+.pulse-dialog .pulse-close {position:sticky;top:0;z-index:3;background:var(--SmartThemeBlurTintColor,Canvas)}
+.pulse-dialog .pulse-top {float:right;width:auto;margin:.2em}
+.pulse-dialog.pulse-editing > :not(.pulse-close):not(.pulse-editor){display:none}
+.pulse-dialog.pulse-editing .pulse-editor{display:grid;gap:.6em;clear:both}

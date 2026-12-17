@@ -21,6 +21,10 @@ function draw(parent,row,c,status){
  const short=add(card,'details','','pulse-summary')
  add(short,'summary','◈ Пульс')
  const brief=add(short,'div','','pulse-brief')
+ const metadata=c.chatMetadata.pulseV1||{}
+ const suggestions=(metadata.suggestions||[]).filter(p=>p.scene===row.key)
+ if(suggestions.length)add(brief,'small','Есть предложение новой записи · '+suggestions.length)
+ for(const x of list)if(x.paused&&x.event?.present!==false&&x.event?.mind>0)add(brief,'small',(x.role==='player'?'Напоминание для отыгрыша · ':'')+x.person+' — на фоне воздержания напряжение выросло. Срыв не подтверждён.')
  const groups=new Map()
  for(const x of list){
  const items=groups.get(x.person)||[]
@@ -39,6 +43,8 @@ function draw(parent,row,c,status){
  const close=button(dialog,'Закрыть',()=>dialog.close())
  close.classList.add('pulse-close')
  add(dialog,'h3','Пульс · подробности')
+ const top=button(dialog,'↑ К началу',()=>dialog.scrollTo({top:0,behavior:'smooth'}))
+ top.classList.add('pulse-top')
  for(const [person,items] of groups){
  const group=add(dialog,'section','','pulse-person')
  add(group,'h4',person)
@@ -48,6 +54,7 @@ function draw(parent,row,c,status){
  const detail=add(group,'details','','pulse-dependency')
  add(detail,'summary',x.name+' · '+x.state)
  const inside=add(detail,'div','','pulse-dependency-body')
+ if(x.paused)add(inside,'p','Воздержание · пока продолжается. Усиление тяги не означает срыв.')
  if(x.baseline)add(inside,'p','Устойчивое состояние · '+x.baseline)
  else add(inside,'p','Устойчивое состояние · данных недостаточно')
  if(x.usualEffect)add(inside,'p','Обычный эффект · '+x.usualEffect)
@@ -63,7 +70,9 @@ function draw(parent,row,c,status){
  }
  add(inside,'small','Последний раз · '+x.last)
  if(row.id===c.chat.findLastIndex(m=>!m.is_user&&!m.is_system))button(inside,'Редактировать',()=>{
- const editor=add(inside,'form','','pulse-editor')
+ const editor=add(dialog,'form','','pulse-editor')
+ dialog.classList.add('pulse-editing')
+ dialog.scrollTop=0
  const inputs={}
  for(const [key,label] of [['baseline','Устойчивое состояние'],['usualEffect','Эффект после употребления'],['withdrawalEffect','При ослаблении эффекта'],['currentEffect','Эффект сейчас'],['note','Особенности поведения']]){
  const field=add(editor,'label',label)
@@ -73,7 +82,7 @@ function draw(parent,row,c,status){
  }
  const line=add(editor,'div')
  add(line,'button','Сохранить','menu_button').type='submit'
- button(line,'Отмена',()=>editor.remove())
+ button(line,'Назад',()=>{editor.remove();dialog.classList.remove('pulse-editing');dialog.scrollTop=0})
  editor.onsubmit=e=>{
  e.preventDefault()
  const data=c.chatMetadata.pulseV1
@@ -94,6 +103,7 @@ function draw(parent,row,c,status){
  })
  }
  }
+ button(dialog,'↓ К концу',()=>dialog.scrollTo({top:dialog.scrollHeight,behavior:'smooth'}))
  dialog.showModal()
  })
  open.classList.add('pulse-orb')
@@ -104,7 +114,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.7.0')
+ add(header,'b','NVLD-Pulse · 3.8.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -252,6 +262,7 @@ function init(){
  const c=context()
  const data=c.chatMetadata.pulseV1||{rules:[],prompt:true,panels:true}
  const rows=timeline(c.chat,data.rules,data.events)
+ header.classList.toggle('pulse-alert',!!data.suggestions?.length)
  const row=rows.findLast(Boolean)
  for(const node of document.querySelectorAll('#chat .mes[mesid] .mes_text')){
  const id=Number(node.closest('.mes').getAttribute('mesid'))
@@ -344,7 +355,8 @@ function init(){
  if(controller.signal.aborted||current.chatId!==c.chatId||current.chatMetadata!==c.chatMetadata||api!==connection||JSON.stringify(data.rules)!==version||timeline(current.chat,data.rules).findLast(Boolean)?.key!==row.key||source&&JSON.stringify(initialSource(current,selection))!==JSON.stringify(source)){if(pending===controller)notice='Данные изменились. Повтори анализ.';return}
  data.events??={}
  const results=source?[...(data.events[row.key]||[])]:changes
- for(const x of discoveries){
+ if(!source&&discoveries.length){data.suggestions??=[];for(const x of discoveries)if(!data.suggestions.some(p=>p.person===x.person&&p.name===x.name))data.suggestions.push({...x,scene:row.key})}
+ for(const x of source?discoveries:[]){
  const id=data.rules.length
  data.rules.push({key:id,id:row.id,start:row.now,person:x.person,name:x.name,role:x.role,base:0,mind:x.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:x.reason,baseline:x.baseline,usualEffect:x.usualEffect,withdrawalEffect:x.withdrawalEffect,origin:source?undefined:row.key})
  results.push({id,present:x.present,shown:false,body:0,mind:0,control:0,reason:x.reason})
@@ -366,6 +378,22 @@ function init(){
  if(notice)add(ui,'small',notice)
  if(!pending&&!row.items.length&&!notice)add(ui,'small','Записей пока нет. Нажми «Определить зависимости» или дождись сцены с явными признаками.')
  if(autoId===row.id&&toggle.checked&&!done&&available&&!pending){void run();return}
+ if(data.suggestions?.length){
+ const pendingBox=add(ui,'details')
+ add(pendingBox,'summary','◈ Предложения · '+data.suggestions.length)
+ for(const suggestion of [...data.suggestions]){
+ const line=add(pendingBox,'div')
+ add(line,'b',suggestion.person+' · '+suggestion.name)
+ add(line,'small',suggestion.reason)
+ button(line,'Добавить',()=>{
+ const id=data.rules.length
+ data.rules.push({key:id,id:row.id,start:row.now,person:suggestion.person,name:suggestion.name,role:suggestion.role,base:0,mind:suggestion.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:suggestion.reason,baseline:suggestion.baseline,usualEffect:suggestion.usualEffect,withdrawalEffect:suggestion.withdrawalEffect})
+ data.suggestions=data.suggestions.filter(p=>p!==suggestion)
+ save()
+ })
+ button(line,'Отклонить',()=>{data.suggestions=data.suggestions.filter(p=>p!==suggestion);save()})
+ }
+ }
  const advanced=add(ui,'details')
  add(advanced,'summary','Ручная настройка · '+row.items.length)
  advanced.open=expanded
@@ -416,6 +444,8 @@ function init(){
  {
  button(line,'Изменить',()=>edit(x))
  if(!row.error)button(line,'Последний раз сейчас',()=>edit(x,true))
+ const pause=button(line,x.paused?'Снять паузу':'В завязке',()=>{data.rules[x.key].paused=!x.paused;save()})
+ pause.title='Воздержание сохраняет зависимость и не означает автоматический срыв'
  button(line,'Удалить',()=>{if(confirm('Удалить зависимость из отслеживания с этого ответа?')){data.rules[x.key].end=row.id;save()}})
  }
  }
