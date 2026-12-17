@@ -42,8 +42,6 @@ function draw(parent,row,c,status){
  const open=button(card,'◈',()=>{
  const dialog=add(document.body,'dialog','','pulse-dialog')
  dialog.onclose=()=>dialog.remove()
- const close=button(dialog,'Закрыть',()=>dialog.close())
- close.classList.add('pulse-close')
  add(dialog,'h3','Пульс · подробности')
  if(suggestions.length)add(dialog,'p','Есть предложение новой зависимости в настройках расширения.')
  for(const [person,items] of groups){
@@ -55,27 +53,28 @@ function draw(parent,row,c,status){
  const detail=add(group,'details','','pulse-dependency')
  add(detail,'summary',x.name+' · '+x.state)
  const inside=add(detail,'div','','pulse-dependency-body')
- if(x.paused)add(inside,'p','Воздержание · пока продолжается. Усиление тяги не означает срыв.')
+ if(x.paused)add(inside,'p',x.kind==='relational'?'Работает над личными границами · напряжение не означает возврат к прежнему поведению.':'Воздержание · пока продолжается. Усиление тяги не означает срыв.')
  if(x.baseline)add(inside,'p','Устойчивое состояние · '+x.baseline)
  else add(inside,'p','Устойчивое состояние · данных недостаточно')
- if(x.usualEffect)add(inside,'p','Обычный эффект · '+x.usualEffect)
- if(x.withdrawalEffect)add(inside,'p','При ослаблении эффекта · '+x.withdrawalEffect)
+ if(x.usualEffect)add(inside,'p',(x.kind==='relational'?'При близости · ':'Обычный эффект · ')+x.usualEffect)
+ if(x.withdrawalEffect)add(inside,'p',(x.kind==='relational'?'При дистанции · ':'При ослаблении эффекта · ')+x.withdrawalEffect)
  if(x.currentEffect)add(inside,'p','Сейчас · '+x.currentEffect)
  else add(inside,'p','Текущий эффект · не подтверждён')
  if(x.note)add(inside,'p',x.note)
  if(x.event?.reason&&x!==latest)add(inside,'p',x.event.reason)
- for(const [label,value] of [['Физический дискомфорт',x.body],['Психологическая тяга',x.mind],['Самоконтроль',x.control]]){
+ for(const [label,value] of (x.kind==='relational'?[['Потребность в близости',x.mind],['Самоконтроль',x.control]]:[['Физический дискомфорт',x.body],['Психологическая тяга',x.mind],['Самоконтроль',x.control]])){
  add(inside,'small',label+' · '+(label==='Физический дискомфорт'&&x.body===0&&!x.lastUseKnown?'нет данных':Number(value.toFixed(2))+'%'))
  const meter=add(inside,'progress')
  meter.max=100;meter.value=value
  }
- add(inside,'small','Последний раз · '+x.last)
+ if(x.kind!=='relational')add(inside,'small','Последний раз · '+x.last)
  if(row.id===c.chat.findLastIndex(m=>!m.is_user&&!m.is_system))button(inside,'Редактировать',()=>{
  const editor=add(dialog,'form','','pulse-editor')
+ dialog.insertBefore(editor,close)
  dialog.classList.add('pulse-editing')
  dialog.scrollTop=0
  const inputs={}
- for(const [key,label] of [['baseline','Устойчивое состояние'],['usualEffect','Эффект после употребления'],['withdrawalEffect','При ослаблении эффекта'],['currentEffect','Эффект сейчас'],['note','Особенности поведения']]){
+ for(const [key,label] of [['baseline','Устойчивое состояние'],['usualEffect',x.kind==='relational'?'При близости':'Эффект после употребления'],['withdrawalEffect',x.kind==='relational'?'При дистанции':'При ослаблении эффекта'],['currentEffect','Эффект сейчас'],['note','Особенности поведения']]){
  const field=add(editor,'label',label)
  const input=add(field,'textarea','','text_pole')
  input.value=x[key]||''
@@ -83,18 +82,29 @@ function draw(parent,row,c,status){
  }
  const hint=add(editor,'small')
  const actions=add(editor,'div','','pulse-editor-actions')
+ let prior=null
+ const review=add(editor,'div','','pulse-review')
+ review.hidden=true
  const fill=button(actions,'✦ Заполнить пустые с ИИ',async()=>{
+ if(prior){hint.textContent='Сначала прими или отмени предыдущее предложение.';return}
  if(!analysisApi){hint.textContent='Сначала настрой подключение к модели.';return}
  fill.disabled=true
  hint.textContent='Модель предлагает описания…'
  try{
  const proposal=await suggestEffects(c,analysisApi,x,AbortSignal.timeout(60000))
  if(!editor.isConnected)return
+ const before=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
  let filled=0
  for(const [key,input] of Object.entries(inputs))if(!input.value.trim()&&proposal[key]?.trim()){
  input.value=proposal[key].trim().slice(0,500);filled++
  }
- hint.textContent=filled?'Заполнено полей — '+filled+'. Проверь текст и нажми «Сохранить».':'Новых подтверждённых сведений не найдено.'
+ if(filled){
+ prior=before;review.replaceChildren();review.hidden=false
+ add(review,'small','ИИ заполнил '+filled+' полей. Проверь предложенный текст.')
+ button(review,'Отменить заполнение',()=>{for(const [key,value] of Object.entries(prior))inputs[key].value=value;prior=null;review.hidden=true;review.replaceChildren();hint.textContent='Предыдущий текст восстановлен.'})
+ button(review,'Принять предложение',()=>{prior=null;review.hidden=true;review.replaceChildren();hint.textContent='Предложение принято. Для записи нажми «Сохранить».'})
+ }
+ hint.textContent=filled?'Предложение ИИ можно принять или отменить.':'Новых подтверждённых сведений не найдено.'
  }catch{hint.textContent='Не удалось заполнить. Проверь подключение или попробуй другую модель.'}
  finally{fill.disabled=false}
  })
@@ -103,6 +113,7 @@ function draw(parent,row,c,status){
  button(line,'Назад',()=>{editor.remove();dialog.classList.remove('pulse-editing');dialog.scrollTop=0})
  editor.onsubmit=e=>{
  e.preventDefault()
+ if(prior){hint.textContent='Сначала прими или отмени предложение ИИ.';return}
  const data=c.chatMetadata.pulseV1
  const rule=data?.rules?.[x.key]
  if(!rule)return
@@ -121,6 +132,8 @@ function draw(parent,row,c,status){
  })
  }
  }
+ const close=button(dialog,'Закрыть',()=>dialog.close())
+ close.classList.add('pulse-close')
  dialog.showModal()
  })
  open.classList.add('pulse-orb')
@@ -131,7 +144,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.9.0')
+ add(header,'b','🪻 NVLD-Pulse 🪻 · 3.10.0-alpha')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -377,7 +390,7 @@ function init(){
  if(!source&&discoveries.length){data.suggestions??=[];for(const x of discoveries)if(!data.suggestions.some(p=>p.person===x.person&&p.name===x.name))data.suggestions.push({...x,scene:row.key})}
  for(const x of source?discoveries:[]){
  const id=data.rules.length
- data.rules.push({key:id,id:row.id,start:row.now,person:x.person,name:x.name,role:x.role,base:0,mind:x.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:x.reason,baseline:x.baseline,usualEffect:x.usualEffect,withdrawalEffect:x.withdrawalEffect,origin:source?undefined:row.key})
+ data.rules.push({key:id,id:row.id,start:row.now,person:x.person,name:x.name,kind:x.kind,role:x.role,base:0,mind:x.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:x.reason,baseline:x.baseline,usualEffect:x.usualEffect,withdrawalEffect:x.withdrawalEffect,origin:source?undefined:row.key})
  results.push({id,present:x.present,shown:false,body:0,mind:0,control:0,reason:x.reason})
  }
  if(!source||discoveries.length)data.events[row.key]=results
@@ -431,6 +444,10 @@ function init(){
  }
  const person=field('Персонаж, игрок или NPC',old?.person??c.name2)
  const name=field('Привычка или зависимость',old?.name)
+ const kind=add(add(form,'label','Тип зависимости'),'select','','text_pole')
+ add(kind,'option','Привычка или вещество').value='habit'
+ add(kind,'option','Отношения с человеком').value='relational'
+ kind.value=old?.kind||'habit'
  const role=add(add(form,'label','Роль'),'select','','text_pole')
  for(const [v,t] of [['auto','По имени'],['bot','Бот'],['player','Игрок'],['npc','NPC']])add(role,'option',t).value=v
  role.value=old?.role||'auto'
@@ -442,6 +459,12 @@ function init(){
  const control=field('Самоконтроль, %',old?.control??70,'number',100)
  const minutes=field('Минут на +1 п. п. (0 — только события)',old?.minutes??0,'number',10080)
  const last=field('Последний раз',use?stamp(row.now):old?.last??'нет данных')
+ const adaptKind=()=>{
+  for(const input of [base,minutes,last])input.closest('label').hidden=kind.value==='relational'
+  mind.closest('label').firstChild.textContent=kind.value==='relational'?'Потребность в близости, %':'Психологическая тяга, %'
+ }
+ kind.onchange=adaptKind
+ adaptKind()
  const effects=old?.effects??defaults
  if(old)add(form,'small','Новая точка отсчёта с текущего ответа. Укажите целый уровень вручную, если прежний был дробным.')
  add(form,'button',use?'Подтвердить употребление':'Сохранить','menu_button').type='submit'
@@ -450,7 +473,7 @@ function init(){
  e.preventDefault()
  if(!person.value.trim()||!name.value.trim())return
  if(old)data.rules[old.key].end=row.id
- data.rules.push({key:data.rules.length,id:row.id,start:row.now,role:role.value==="auto"?undefined:role.value,person:person.value.trim(),name:name.value.trim(),base:+base.value,minutes:+minutes.value,effects,note:note.value.trim(),mind:+mind.value,control:+control.value,last:last.value})
+ data.rules.push({key:data.rules.length,id:row.id,start:row.now,role:role.value==="auto"?undefined:role.value,kind:kind.value,person:person.value.trim(),name:name.value.trim(),base:kind.value==='relational'?0:+base.value,minutes:kind.value==='relational'?0:+minutes.value,effects,note:note.value.trim(),mind:+mind.value,control:+control.value,last:kind.value==='relational'?'нет данных':last.value})
  save()
  }
  person.focus()
@@ -462,9 +485,9 @@ function init(){
  if(x.event)add(line,'small',x.event.reason)
  {
  button(line,'Изменить',()=>edit(x))
- if(!row.error)button(line,'Последний раз сейчас',()=>edit(x,true))
- const pause=button(line,x.paused?'Снять паузу':'В завязке',()=>{data.rules[x.key].paused=!x.paused;save()})
- pause.title='Воздержание сохраняет зависимость и не означает автоматический срыв'
+ if(!row.error&&x.kind!=='relational')button(line,'Последний раз сейчас',()=>edit(x,true))
+ const pause=button(line,x.kind==='relational'?(x.paused?'Снять отметку':'Работает над границами'):(x.paused?'Снять паузу':'В завязке'),()=>{data.rules[x.key].paused=!x.paused;save()})
+ pause.title=x.kind==='relational'?'Отметка сохраняет запись и не означает автоматического изменения поведения':'Воздержание сохраняет зависимость и не означает автоматический срыв'
  button(line,'Удалить',()=>{if(confirm('Удалить зависимость из отслеживания с этого ответа?')){data.rules[x.key].end=row.id;save()}})
  }
  }
@@ -498,14 +521,14 @@ function init(){
  const preview=add(result,'div')
  add(preview,'b',proposal.person+' · '+proposal.habit)
  add(preview,'p',proposal.note||'Описание не предложено.')
- add(preview,'small','Тело '+proposal.body+'% · Тяга '+proposal.mind+'% · Контроль '+proposal.control+'%')
+ add(preview,'small',(proposal.kind==='relational'?'Близость ':'Тело '+proposal.body+'% · Тяга ')+proposal.mind+'% · Контроль '+proposal.control+'%')
  add(preview,'small',proposal.reason)
  button(result,'Сохранить запись',()=>{
  if(context().chatId!==c.chatId)return
  const duplicate=data.rules.some(r=>r.person.toLowerCase()===person.toLowerCase()&&r.name.toLowerCase()===habit.toLowerCase()&&row.id<r.end)
  if(duplicate){result.textContent='Такая запись уже отслеживается.';return}
  const id=data.rules.length
- data.rules.push({key:id,id:row.id,start:row.now,person,name:habit,base:proposal.body,mind:proposal.mind,control:proposal.control,minutes:0,last:'нет данных',note:proposal.note,effects:defaults,initialReason:proposal.reason,baseline:proposal.baseline,usualEffect:proposal.usualEffect,withdrawalEffect:proposal.withdrawalEffect})
+ data.rules.push({key:id,id:row.id,start:row.now,person,name:habit,kind:proposal.kind,base:proposal.kind==='relational'?0:proposal.body,mind:proposal.mind,control:proposal.control,minutes:0,last:'нет данных',note:proposal.note,effects:defaults,initialReason:proposal.reason,baseline:proposal.baseline,usualEffect:proposal.usualEffect,withdrawalEffect:proposal.withdrawalEffect})
  save()
  })
  button(result,'Отмена',()=>{result.replaceChildren()})
