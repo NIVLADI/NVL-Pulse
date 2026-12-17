@@ -50,23 +50,28 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVL Pulse · 3.3.1')
+ add(header,'b','NVLD-Pulse · 3.4.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
  add(box,'summary','Подключение')
  const config=context().extensionSettings.pulseDirect??={}
- let api={chat:!!config.chat,url:config.url||'',model:config.model||'',key:''}
+ let api={chat:!!config.chat,profile:config.profile||'',gemini:!!config.gemini,url:config.url||'',model:config.model||'',key:''}
  box.open=!api.chat&&(!api.url||!!config.needsKey)
  const mode=add(add(box,'label','Модель для анализа'),'select','','text_pole')
  add(mode,'option','Отдельное подключение').value='direct'
  add(mode,'option','Модель чата').value='chat'
- mode.value=api.chat?'chat':'direct'
+ add(mode,'option','Профиль подключения Таверны').value='profile'
+ mode.value=api.profile?'profile':api.chat?'chat':'direct'
+ const profiles=add(add(box,'label','Профиль Таверны'),'select','','text_pole')
+ for(const p of context().extensionSettings?.connectionManager?.profiles||[])add(profiles,'option',p.name).value=p.id
+ profiles.value=api.profile
  const direct=add(box,'div')
  const provider=add(add(direct,'label','Подключение'),'select','','text_pole')
  add(provider,'option','Свой адрес (OpenAI-совместимый)').value=''
  add(provider,'option','OpenRouter').value='https://openrouter.ai/api/v1'
  add(provider,'option','OpenAI').value='https://api.openai.com/v1'
+ add(provider,'option','Google Gemini (AI Studio)').value='gemini'
  if([...provider.options].some(o=>o.value===api.url))provider.value=api.url
 
  function input(title,initial,type='text'){
@@ -86,7 +91,9 @@ function init(){
  message.setAttribute('role','status')
  let revision=0
  function draft(){
- if(mode.value==='chat')return {...api,chat:true}
+ if(mode.value==='chat')return {...api,chat:true,profile:''}
+ if(mode.value==='profile')return {profile:profiles.value,chat:false,gemini:false,key:'',url:'',model:''}
+ if(provider.value==='gemini')return {gemini:true,chat:false,profile:'',url:'gemini',key:key.value.trim()||api.key,model:model.value.trim()}
  const base=url.value.trim()
  endpoint(base)
  return {url:base,key:key.value.trim()||(base===api.url?api.key:''),model:model.value.trim()}
@@ -122,12 +129,14 @@ function init(){
  provider.onchange=()=>{
  url.value=provider.value
  url.readOnly=!!provider.value
+ url.parentElement.hidden=provider.value==='gemini'
  key.value=''
  model.value=''
  invalidate()
  }
  url.readOnly=!!provider.value
- mode.onchange=()=>{direct.hidden=mode.value==='chat';invalidate()}
+ url.parentElement.hidden=provider.value==='gemini'
+ mode.onchange=()=>{direct.hidden=mode.value!=='direct';profiles.parentElement.hidden=mode.value!=='profile';invalidate()}
  mode.onchange()
  select.onchange=()=>{if(select.value)model.value=select.value}
  model.oninput=()=>{select.value=model.value.trim()}
@@ -143,14 +152,17 @@ function init(){
  button(actions,'Применить',async()=>{
  let next
  try{next=draft()}catch{message.textContent='Укажи HTTPS или локальный URL без параметров.';return}
- if(!next.chat&&!next.model){message.textContent='Выбери модель или введи её ID.';return}
+ if(mode.value==='profile'&&!next.profile){message.textContent='Выбери профиль Таверны.';return}
+ if(!next.chat&&!next.profile&&!next.model){message.textContent='Выбери модель или введи её ID.';return}
  pending?.abort()
  api=next
  config.chat=!!api.chat
- if(!api.chat)Object.assign(config,{url:api.url,model:api.model,needsKey:!!api.key})
+ config.profile=api.profile||''
+ config.gemini=!!api.gemini
+ if(!api.chat&&!api.profile)Object.assign(config,{url:api.url,model:api.model,needsKey:!!api.key})
  key.value=''
  let persisted=false
- if(!api.chat){
+ if(!api.chat&&!api.profile){
  try{await storeKey(context().accountStorage,api.url,api.key);persisted=true}
  catch{context().accountStorage?.removeItem('nvl-pulse-v1')}
  }
@@ -162,7 +174,7 @@ function init(){
  button(actions,'Проверить подключение',async()=>{
  try{
  const next=draft()
- if(!next.chat&&!next.model){message.textContent='Сначала выбери модель.';return}
+ if(!next.chat&&!next.profile&&!next.model){message.textContent='Сначала выбери модель.';return}
  message.textContent='Проверяю подключение…'
  await request(next,[{role:'user',content:'Reply OK'}],AbortSignal.timeout(20000),12)
  message.textContent='Модель отвечает. Для сохранения нажми «Применить».'
@@ -222,9 +234,9 @@ function init(){
  panel.onchange=()=>{data.panels=panel.checked;save()}
  const slot=JSON.stringify([c.groupId,c.characterId,c.chatId])
  const prefs=(config.chats??={})[slot]??={}
- const ready=api.chat||!!api.url&&!!api.model&&(!config.needsKey||!!api.key)
+ const ready=api.chat||!!api.profile||!!api.model&&(api.gemini||!!api.url)&&(!config.needsKey||!!api.key)
  if(!api.chat&&config.needsKey&&!api.key)add(ui,'small','Введи и сохрани ключ в подключении.')
- const target=api.chat?"chat":JSON.stringify([api.url,api.model])
+ const target=api.chat?"chat":api.profile?"profile:"+api.profile:JSON.stringify([api.url,api.model])
  const labelAuto=add(ui,'label')
  const toggle=add(labelAuto,'input')
  toggle.type='checkbox'
@@ -288,7 +300,7 @@ function init(){
  notice=source?'Добавлено записей — '+discoveries.length+'. Прочитано сообщений — '+source.messages.length+(!source.player?' · Нет описания персоны.':'')+(!source.bot?' · Нет описания бота.':''):!results.length?'В сцене нет подтверждённых зависимостей.':''
  save()
  }catch(error){
- console.warn('[NVL Pulse] Анализ не выполнен',error)
+ console.warn('[NVLD-Pulse] Анализ не выполнен',error)
  if(pending===controller)notice=error.name==='AbortError'?'Время ожидания модели истекло. Попробуй меньше сообщений.':error.message==='json'||error.message==='format'?'Модель вернула неполный или неверный JSON. Попробуй меньше сообщений или другую модель.':'Ошибка подключения к модели. Проверь адрес, ключ и доступность сервера.'
  }finally{
  clearTimeout(timeout)

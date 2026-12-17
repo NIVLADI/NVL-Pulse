@@ -143,6 +143,22 @@ export function endpoint(base){
  return u.href.replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions'
 }
 export async function request(api,messages,signal,max_tokens){
+ if(api.profile){
+ const c=SillyTavern.getContext()
+ const result=await c.ConnectionManagerRequestService.sendRequest(api.profile,messages,max_tokens,{stream:false,extractData:true,includePreset:false,signal})
+ if(!result?.content?.trim())throw Error('empty')
+ return result.content.trim()
+ }
+ if(api.gemini){
+ const parts=messages.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))
+ const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(api.model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':api.key},signal,body:JSON.stringify({contents:parts,generationConfig:{maxOutputTokens:max_tokens}})})
+ if(!response.ok)throw Error('HTTP '+response.status)
+ const body=await response.json()
+ const text=body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('').trim()
+ if(!text)throw Error('empty')
+ return text
+ }
+
  if(api.chat){
  const text=await SillyTavern.getContext().generateRaw({
  prompt:messages.find(m=>m.role==='user').content,
@@ -210,6 +226,7 @@ export async function analyze(c,api,row,signal,source=null){
 }
 
 export async function listModels(api,signal){
+ if(api.gemini){const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':api.key},signal});if(!response.ok)throw Error('HTTP '+response.status);return (await response.json()).models?.map(m=>m.name?.replace(/^models\//,'')).filter(Boolean)||[]}
  const url=endpoint(api.url).replace(/\/chat\/completions$/, '/models')
  const headers=api.key?{Authorization:'Bearer '+api.key}:{}
  const response=await fetch(url,{headers,signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'})
