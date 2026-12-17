@@ -50,7 +50,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVL Pulse · 3.3.0')
+ add(header,'b','NVL Pulse · 3.3.1')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -228,11 +228,11 @@ function init(){
  const labelAuto=add(ui,'label')
  const toggle=add(labelAuto,'input')
  toggle.type='checkbox'
- toggle.checked=prefs.auto===target&&ready
+ toggle.checked=prefs.auto!==false&&ready
  toggle.disabled=!ready
  labelAuto.append(' Анализ после каждого нового ответа')
  toggle.onchange=()=>{
- prefs.auto=toggle.checked?target:null
+ prefs.auto=toggle.checked
  c.saveSettingsDebounced()
  refresh()
  }
@@ -284,6 +284,7 @@ function init(){
  results.push({id,present:x.present,shown:false,body:0,mind:0,control:0,reason:x.reason})
  }
  if(!source||discoveries.length)data.events[row.key]=results
+ if(source&&discoveries.length){prefs.auto=true;c.saveSettingsDebounced()}
  notice=source?'Добавлено записей — '+discoveries.length+'. Прочитано сообщений — '+source.messages.length+(!source.player?' · Нет описания персоны.':'')+(!source.bot?' · Нет описания бота.':''):!results.length?'В сцене нет подтверждённых зависимостей.':''
  save()
  }catch(error){
@@ -355,18 +356,31 @@ function init(){
  button(advanced,'＋ Добавить зависимость',()=>edit())
  }
  const c=context()
+ let lastCompleted=-1
+ const complete=()=>{
+ const current=context()
+ const id=current.chat.findLastIndex(m=>!m.is_user&&!m.is_system)
+ if(id<0||id===lastCompleted)return
+ lastCompleted=id
+ clearTimeout(timer)
+ timer=setTimeout(()=>refresh(id),150)
+ }
  if(c.eventTypes.MESSAGE_SENT)c.eventSource.on(c.eventTypes.MESSAGE_SENT,()=>refresh())
- c.eventSource.on(c.eventTypes.CHARACTER_MESSAGE_RENDERED,(id,type)=>{
- notice='';refresh(type==='first_message'?null:Number(id))
+ if(c.eventTypes.GENERATION_ENDED)c.eventSource.on(c.eventTypes.GENERATION_ENDED,complete)
+ if(c.eventTypes.CHARACTER_MESSAGE_RENDERED)c.eventSource.on(c.eventTypes.CHARACTER_MESSAGE_RENDERED,(id,type)=>{
+ notice=''
+ if(type!=='first_message'&&!c.eventTypes.GENERATION_ENDED)complete()
+ else refresh()
  })
- c.eventSource.on(c.eventTypes.CHAT_CHANGED,()=>{
+ if(c.eventTypes.CHAT_CHANGED)c.eventSource.on(c.eventTypes.CHAT_CHANGED,()=>{
  pending?.abort()
  pending=null
+ lastCompleted=-1
  document.querySelectorAll('dialog.pulse-dialog').forEach(d=>d.close())
  notice=''
  refresh()
  })
- for(const key of ['MESSAGE_RECEIVED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED','MORE_MESSAGES_LOADED','GENERATION_ENDED']){
+ for(const key of ['MESSAGE_RECEIVED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED','MORE_MESSAGES_LOADED']){
  if(c.eventTypes[key])c.eventSource.on(c.eventTypes[key],()=>{clearTimeout(timer);timer=setTimeout(refresh,100)})
  }
  refresh()
