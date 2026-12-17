@@ -16,13 +16,14 @@ function button(parent,label,fn){
 }
 function draw(parent,row,c,status){
  const list=visible(row,c)
- if(!list.length)return
+ const pendingSuggestions=(c.chatMetadata.pulseV1?.suggestions||[]).filter(p=>p.scene===row.key)
+ if(!list.length&&!pendingSuggestions.length)return
  const card=add(parent,'aside','','pulse-card pulse-scene')
  const short=add(card,'details','','pulse-summary')
  add(short,'summary','◈ Пульс')
  const brief=add(short,'div','','pulse-brief')
  const metadata=c.chatMetadata.pulseV1||{}
- const suggestions=(metadata.suggestions||[]).filter(p=>p.scene===row.key)
+ const suggestions=pendingSuggestions
  if(suggestions.length)add(brief,'small','Есть предложение новой записи · '+suggestions.length)
  for(const x of list)if(x.paused&&x.event?.present!==false&&x.event?.mind>0)add(brief,'small',(x.role==='player'?'Напоминание для отыгрыша · ':'')+x.person+' — на фоне воздержания напряжение выросло. Срыв не подтверждён.')
  const groups=new Map()
@@ -43,6 +44,7 @@ function draw(parent,row,c,status){
  const close=button(dialog,'Закрыть',()=>dialog.close())
  close.classList.add('pulse-close')
  add(dialog,'h3','Пульс · подробности')
+ if(suggestions.length)add(dialog,'p','Есть предложение новой зависимости в настройках расширения.')
  const top=button(dialog,'↑ К началу',()=>dialog.scrollTo({top:0,behavior:'smooth'}))
  top.classList.add('pulse-top')
  for(const [person,items] of groups){
