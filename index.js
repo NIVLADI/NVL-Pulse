@@ -1,5 +1,5 @@
 import {storeKey,restoreKey} from './vault.js'
-import {timeline,stamp,analyze,defaults,initialSource,promptFor,visible,endpoint,request,listModels} from './core.js'
+import {timeline,stamp,analyze,defaults,initialSource,promptFor,visible,endpoint,request,listModels,suggestDependency} from './core.js'
 const context=()=>SillyTavern.getContext()
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag)
@@ -68,7 +68,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.5.0')
+ add(header,'b','NVLD-Pulse · 3.6.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -380,10 +380,53 @@ function init(){
  {
  button(line,'Изменить',()=>edit(x))
  if(!row.error)button(line,'Последний раз сейчас',()=>edit(x,true))
- button(line,'Завершить',()=>{if(confirm('Завершить отслеживание с этого ответа?')){data.rules[x.key].end=row.id;save()}})
+ button(line,'Удалить',()=>{if(confirm('Удалить зависимость из отслеживания с этого ответа?')){data.rules[x.key].end=row.id;save()}})
  }
  }
- button(advanced,'＋ Добавить зависимость',()=>edit())
+ button(advanced,'＋ Добавить вручную',()=>edit())
+ const ai=add(ui,'details')
+ add(ai,'summary','Добавить с помощью ИИ')
+ const nameLabel=add(ai,'label','Персонаж')
+ const personInput=add(nameLabel,'input','','text_pole')
+ personInput.value=c.name2||''
+ const habitLabel=add(ai,'label','Зависимость или привычка')
+ const habitInput=add(habitLabel,'input','','text_pole')
+ habitInput.placeholder='Например, курение или никотин'
+ add(ai,'small','Модель изучит отмеченные источники первоначального анализа. После ответа проверь описание и начальные показатели перед сохранением.')
+ const result=add(ai,'div')
+ button(ai,'Подготовить запись',async()=>{
+ const person=personInput.value.trim(),habit=habitInput.value.trim()
+ if(!person||!habit){result.textContent='Укажи персонажа и зависимость.';return}
+ if(!ready){result.textContent='Сначала настрой подключение.';return}
+ if(pending){result.textContent='Дождись завершения текущего анализа.';return}
+ const selection={bot:prefs.scan_bot??true,player:prefs.scan_player??true,chat:prefs.scan_chat??false,count:prefs.count||5}
+ const source=initialSource(c,selection)
+ if(!source.bot&&!source.player&&!source.messages.length){result.textContent='Отметь хотя бы один источник первоначального анализа.';return}
+ result.textContent='Модель подготавливает запись…'
+ const controller=new AbortController()
+ pending=controller
+ const timeout=setTimeout(()=>controller.abort(),60000)
+ try{
+ const proposal=await suggestDependency(c,api,person,habit,source,controller.signal)
+ if(controller.signal.aborted||context().chatId!==c.chatId||JSON.stringify(initialSource(context(),selection))!==JSON.stringify(source)){result.textContent='Чат изменился. Повтори запрос.';return}
+ result.replaceChildren()
+ const preview=add(result,'div')
+ add(preview,'b',proposal.person+' · '+proposal.habit)
+ add(preview,'p',proposal.note||'Описание не предложено.')
+ add(preview,'small','Тело '+proposal.body+'% · Тяга '+proposal.mind+'% · Контроль '+proposal.control+'%')
+ add(preview,'small',proposal.reason)
+ button(result,'Сохранить запись',()=>{
+ if(context().chatId!==c.chatId)return
+ const duplicate=data.rules.some(r=>r.person.toLowerCase()===person.toLowerCase()&&r.name.toLowerCase()===habit.toLowerCase()&&row.id<r.end)
+ if(duplicate){result.textContent='Такая запись уже отслеживается.';return}
+ const id=data.rules.length
+ data.rules.push({key:id,id:row.id,start:row.now,person,name:habit,base:proposal.body,mind:proposal.mind,control:proposal.control,minutes:0,last:'нет данных',note:proposal.note,effects:defaults,initialReason:proposal.reason})
+ save()
+ })
+ button(result,'Отмена',()=>{result.replaceChildren()})
+ }catch(error){result.textContent=error.name==='AbortError'?'Модель не ответила вовремя.':error.message==='json'||error.message==='format'?'Модель вернула неподходящий ответ. Попробуй другую модель.':'Не удалось подготовить запись. Проверь подключение.'}
+ finally{clearTimeout(timeout);if(pending===controller)pending=null}
+ })
  }
  const c=context()
  let lastCompleted=-1
