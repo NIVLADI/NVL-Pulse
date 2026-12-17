@@ -73,3 +73,7 @@ dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;backgr
     margin: 8px 0;
 }
 #chat .pulse-scene .pulse-orb { right: 8px; top: 8px; }
+.pulse-dialog .pulse-editor {margin-top:.7em;display:grid;gap:.45em}
+.pulse-dialog .pulse-editor label {display:grid;gap:.2em}
+.pulse-dialog .pulse-editor textarea {width:100%;min-height:4.5em;resize:vertical}
+.pulse-dialog .pulse-editor button {width:auto;margin:.2em}

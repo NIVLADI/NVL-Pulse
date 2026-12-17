@@ -48,14 +48,48 @@ function draw(parent,row,c,status){
  const detail=add(group,'details','','pulse-dependency')
  add(detail,'summary',x.name+' · '+x.state)
  const inside=add(detail,'div','','pulse-dependency-body')
+ if(x.baseline)add(inside,'p','Устойчивое состояние · '+x.baseline)
+ else add(inside,'p','Устойчивое состояние · данных недостаточно')
+ if(x.usualEffect)add(inside,'p','Обычный эффект · '+x.usualEffect)
+ if(x.withdrawalEffect)add(inside,'p','При ослаблении эффекта · '+x.withdrawalEffect)
+ if(x.currentEffect)add(inside,'p','Сейчас · '+x.currentEffect)
+ else add(inside,'p','Текущий эффект · не подтверждён')
  if(x.note)add(inside,'p',x.note)
  if(x.event?.reason&&x!==latest)add(inside,'p',x.event.reason)
  for(const [label,value] of [['Физический дискомфорт',x.body],['Психологическая тяга',x.mind],['Самоконтроль',x.control]]){
- add(inside,'small',label+' · '+Number(value.toFixed(2))+'%')
+ add(inside,'small',label+' · '+(label==='Физический дискомфорт'&&x.body===0&&!x.lastUseKnown?'нет данных':Number(value.toFixed(2))+'%'))
  const meter=add(inside,'progress')
  meter.max=100;meter.value=value
  }
  add(inside,'small','Последний раз · '+x.last)
+ if(row.id===c.chat.findLastIndex(m=>!m.is_user&&!m.is_system))button(inside,'Редактировать',()=>{
+ const editor=add(inside,'form','','pulse-editor')
+ const inputs={}
+ for(const [key,label] of [['baseline','Устойчивое состояние'],['usualEffect','Эффект после употребления'],['withdrawalEffect','При ослаблении эффекта'],['currentEffect','Эффект сейчас'],['note','Особенности поведения']]){
+ const field=add(editor,'label',label)
+ const input=add(field,'textarea','','text_pole')
+ input.value=x[key]||''
+ inputs[key]=input
+ }
+ const line=add(editor,'div')
+ add(line,'button','Сохранить','menu_button').type='submit'
+ button(line,'Отмена',()=>editor.remove())
+ editor.onsubmit=e=>{
+ e.preventDefault()
+ const data=c.chatMetadata.pulseV1
+ const rule=data?.rules?.[x.key]
+ if(!rule)return
+ for(const key of ['baseline','usualEffect','withdrawalEffect','note'])rule[key]=inputs[key].value.trim().slice(0,500)
+ data.events??={}
+ const events=data.events[row.key]??=[]
+ let current=events.find(e=>e.id===x.key)
+ if(!current){current={id:x.key,present:true,shown:false,body:0,mind:0,control:0,reason:'Ручная правка'};events.push(current)}
+ current.currentEffect=inputs.currentEffect.value.trim().slice(0,500)
+ data.events[row.key]=events
+ c.saveMetadataDebounced()
+ dialog.close()
+ }
+ })
  }
  }
  dialog.showModal()
@@ -68,7 +102,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.6.1')
+ add(header,'b','NVLD-Pulse · 3.7.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
@@ -310,7 +344,7 @@ function init(){
  const results=source?[...(data.events[row.key]||[])]:changes
  for(const x of discoveries){
  const id=data.rules.length
- data.rules.push({key:id,id:row.id,start:row.now,person:x.person,name:x.name,role:x.role,base:0,mind:x.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:x.reason,origin:source?undefined:row.key})
+ data.rules.push({key:id,id:row.id,start:row.now,person:x.person,name:x.name,role:x.role,base:0,mind:x.mind,control:70,minutes:0,last:'нет данных',effects:defaults,initialReason:x.reason,baseline:x.baseline,usualEffect:x.usualEffect,withdrawalEffect:x.withdrawalEffect,origin:source?undefined:row.key})
  results.push({id,present:x.present,shown:false,body:0,mind:0,control:0,reason:x.reason})
  }
  if(!source||discoveries.length)data.events[row.key]=results
@@ -420,7 +454,7 @@ function init(){
  const duplicate=data.rules.some(r=>r.person.toLowerCase()===person.toLowerCase()&&r.name.toLowerCase()===habit.toLowerCase()&&row.id<r.end)
  if(duplicate){result.textContent='Такая запись уже отслеживается.';return}
  const id=data.rules.length
- data.rules.push({key:id,id:row.id,start:row.now,person,name:habit,base:proposal.body,mind:proposal.mind,control:proposal.control,minutes:0,last:'нет данных',note:proposal.note,effects:defaults,initialReason:proposal.reason})
+ data.rules.push({key:id,id:row.id,start:row.now,person,name:habit,base:proposal.body,mind:proposal.mind,control:proposal.control,minutes:0,last:'нет данных',note:proposal.note,effects:defaults,initialReason:proposal.reason,baseline:proposal.baseline,usualEffect:proposal.usualEffect,withdrawalEffect:proposal.withdrawalEffect})
  save()
  })
  button(result,'Отмена',()=>{result.replaceChildren()})
