@@ -45,3 +45,13 @@ dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;backgr
 .pulse-dialog .pulse-close {float:right;width:auto;padding:.45em;height:auto}
 .pulse-dialog progress {width:100%;height:.65em;margin-bottom:.75em}
 .pulse-dialog article {padding-block:1em;border-top:1px solid var(--SmartThemeBorderColor,currentColor)}
+#chat .pulse-scene {padding:.55em .75em; border-inline-start:0; border-radius:.4em;}
+#chat .pulse-scene > summary {cursor:pointer; font-weight:600; padding:.3em;}
+#chat .pulse-brief {padding:.4em .25em;}
+#chat .pulse-person {padding:.55em 0; overflow-wrap:anywhere;}
+#chat .pulse-person + .pulse-person {border-top:1px solid var(--SmartThemeBorderColor,currentColor);}
+#chat .pulse-person p {margin:.3em 0 .65em;}
+#chat .pulse-dependency {margin:.35em 0; padding:.25em .55em; border:1px solid var(--SmartThemeBorderColor,currentColor); border-radius:.45em;}
+#chat .pulse-dependency summary {cursor:pointer;}
+#chat .pulse-dependency-body {padding:.55em .2em;}
+#chat .pulse-dependency-body progress {display:block; width:100%; height:.55em; margin:.1em 0 .55em;}

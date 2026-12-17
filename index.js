@@ -16,44 +16,41 @@ function button(parent,label,fn){
 }
 function draw(parent,row,c,status){
  const list=visible(row,c)
- if(!list.length&&!status)return
- const card=add(parent,'aside','','pulse-card pulse-scene')
- if(status)add(card,'small',status)
  if(!list.length)return
- const open=button(card,'◈',()=>{
- const dialog=add(document.body,'dialog','','popup pulse-dialog')
- dialog.onclose=()=>dialog.remove()
- const close=button(dialog,'Закрыть',()=>dialog.close())
- close.classList.add('pulse-close')
- add(dialog,'h3','NVL Pulse · Состояние')
+ const card=add(parent,'details','','pulse-card pulse-scene')
+ add(card,'summary','◈ Пульс')
+ const body=add(card,'div','','pulse-brief')
+ const groups=new Map()
  for(const x of list){
- const a=add(dialog,'article')
- add(a,'b',x.person+' · '+x.name)
- add(a,'p',x.event?.reason||(x.id===row.id&&x.initialReason)||x.effect)
+ const group=groups.get(x.person)||[]
+ group.push(x)
+ groups.set(x.person,group)
+ }
+ for(const [person,items] of groups){
+ const group=add(body,'section','','pulse-person')
+ add(group,'b',person)
+ const latest=items.find(x=>x.event?.reason)||items.find(x=>x.id===row.id&&x.initialReason)
+ add(group,'p',latest?.event?.reason||latest?.initialReason||items[0].effect||'Состояние без заметных изменений.')
+ for(const x of items){
+ const detail=add(group,'details','','pulse-dependency')
+ add(detail,'summary',x.name+' · '+x.state)
+ const inside=add(detail,'div','','pulse-dependency-body')
+ if(x.note)add(inside,'p',x.note)
+ if(x.event?.reason&&x!==latest)add(inside,'p',x.event.reason)
  for(const [label,value] of [['Физический дискомфорт',x.body],['Психологическая тяга',x.mind],['Самоконтроль',x.control]]){
- add(a,'div',label+' · '+Number(value.toFixed(2))+'%')
- const meter=add(a,'progress')
+ add(inside,'small',label+' · '+Number(value.toFixed(2))+'%')
+ const meter=add(inside,'progress')
  meter.max=100;meter.value=value
  }
- add(a,'small','Последний раз · '+x.last)
- if(x.note)add(a,'p',x.note)
+ add(inside,'small','Последний раз · '+x.last)
  }
- dialog.showModal()
- })
- open.classList.add('pulse-orb')
- open.title='Подробности состояния'
- open.setAttribute('aria-label',open.title)
- for(const x of list){
- const line=add(card,'div')
- add(line,'b',x.person+' · '+x.name+' — ')
- line.append(x.event?.reason||(x.id===row.id&&x.initialReason)||x.effect)
  }
 }
 function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVL Pulse · 3.2.2')
+ add(header,'b','NVL Pulse · 3.3.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
