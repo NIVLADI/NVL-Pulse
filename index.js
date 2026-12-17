@@ -33,7 +33,7 @@ export function draw(parent,row){
 }
 function init(){
  const root=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'details','', 'pulse-card')
- add(root,'summary','◈ Пульс · Фоновый отыгрыш')
+ add(root,'summary','◈ NVL Pulse · Фоновый отыгрыш')
  const box=add(root,'details')
  add(box,'summary','Подключение к модели')
  const config=context().extensionSettings.pulseDirect??={}
