@@ -39,14 +39,12 @@ function draw(parent,row,c,status){
  line.append(latest?.event?.reason||latest?.initialReason||items[0].effect||'Без заметных изменений.')
  }
  const open=button(card,'◈',()=>{
- const dialog=add(document.body,'dialog','','popup pulse-dialog')
+ const dialog=add(document.body,'dialog','','pulse-dialog')
  dialog.onclose=()=>dialog.remove()
  const close=button(dialog,'Закрыть',()=>dialog.close())
  close.classList.add('pulse-close')
  add(dialog,'h3','Пульс · подробности')
  if(suggestions.length)add(dialog,'p','Есть предложение новой зависимости в настройках расширения.')
- const top=button(dialog,'↑ К началу',()=>dialog.scrollTo({top:0,behavior:'smooth'}))
- top.classList.add('pulse-top')
  for(const [person,items] of groups){
  const group=add(dialog,'section','','pulse-person')
  add(group,'h4',person)
@@ -105,7 +103,6 @@ function draw(parent,row,c,status){
  })
  }
  }
- button(dialog,'↓ К концу',()=>dialog.scrollTo({top:dialog.scrollHeight,behavior:'smooth'}))
  dialog.showModal()
  })
  open.classList.add('pulse-orb')
@@ -116,7 +113,7 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.8.0')
+ add(header,'b','NVLD-Pulse · 3.8.1')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')

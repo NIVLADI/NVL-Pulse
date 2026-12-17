@@ -86,3 +86,22 @@ dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;backgr
 .pulse-dialog .pulse-top {float:right;width:auto;margin:.2em}
 .pulse-dialog.pulse-editing > :not(.pulse-close):not(.pulse-editor){display:none}
 .pulse-dialog.pulse-editing .pulse-editor{display:grid;gap:.6em;clear:both}
+#chat .pulse-scene .pulse-orb {display:none;right:10px;top:10px;transform:none}
+#chat .pulse-scene:has(> .pulse-summary[open]) .pulse-orb {display:grid}
+#chat .pulse-scene:has(> .pulse-summary[open]) .pulse-summary > summary {padding-right:3em}
+dialog.pulse-dialog[open] {
+ position:fixed !important;
+ inset:0 !important;
+ display:block !important;
+ width:min(calc(100vw - 24px),34rem) !important;
+ height:auto !important;
+ max-height:calc(100dvh - 24px) !important;
+ margin:auto !important;
+ padding:14px !important;
+ overflow-y:auto !important;
+ overscroll-behavior:contain;
+ box-sizing:border-box;
+ z-index:9999;
+}
+dialog.pulse-dialog::backdrop {background:rgba(0,0,0,.55)}
+dialog.pulse-dialog .pulse-close {position:sticky;top:0;display:block;width:100%;margin:0 0 10px;z-index:2}
