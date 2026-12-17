@@ -1,5 +1,5 @@
 import {storeKey,restoreKey} from './vault.js'
-import {timeline,stamp,analyze,defaults,initialSource,promptFor,visible,endpoint,request,listModels,suggestDependency} from './core.js'
+import {timeline,stamp,analyze,defaults,initialSource,promptFor,visible,endpoint,request,listModels,suggestDependency,suggestEffects} from './core.js'
 const context=()=>SillyTavern.getContext()
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag)
@@ -14,6 +14,7 @@ function button(parent,label,fn){
  b.onclick=fn
  return b
 }
+let analysisApi=null
 function draw(parent,row,c,status){
  const list=visible(row,c)
  const pendingSuggestions=(c.chatMetadata.pulseV1?.suggestions||[]).filter(p=>p.scene===row.key)
@@ -80,7 +81,24 @@ function draw(parent,row,c,status){
  input.value=x[key]||''
  inputs[key]=input
  }
- const line=add(editor,'div')
+ const hint=add(editor,'small')
+ const actions=add(editor,'div','','pulse-editor-actions')
+ const fill=button(actions,'✦ Заполнить пустые с ИИ',async()=>{
+ if(!analysisApi){hint.textContent='Сначала настрой подключение к модели.';return}
+ fill.disabled=true
+ hint.textContent='Модель предлагает описания…'
+ try{
+ const proposal=await suggestEffects(c,analysisApi,x,AbortSignal.timeout(60000))
+ if(!editor.isConnected)return
+ let filled=0
+ for(const [key,input] of Object.entries(inputs))if(!input.value.trim()&&proposal[key]?.trim()){
+ input.value=proposal[key].trim().slice(0,500);filled++
+ }
+ hint.textContent=filled?'Заполнено полей — '+filled+'. Проверь текст и нажми «Сохранить».':'Новых подтверждённых сведений не найдено.'
+ }catch{hint.textContent='Не удалось заполнить. Проверь подключение или попробуй другую модель.'}
+ finally{fill.disabled=false}
+ })
+ const line=add(editor,'div','','pulse-editor-actions')
  add(line,'button','Сохранить','menu_button').type='submit'
  button(line,'Назад',()=>{editor.remove();dialog.classList.remove('pulse-editing');dialog.scrollTop=0})
  editor.onsubmit=e=>{
@@ -113,13 +131,14 @@ function init(){
  const drawer=add(document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings'),'div','','inline-drawer')
  drawer.id='nvl-pulse'
  const header=add(drawer,'div','','inline-drawer-toggle inline-drawer-header')
- add(header,'b','NVLD-Pulse · 3.8.1')
+ add(header,'b','NVLD-Pulse · 3.9.0')
  add(header,'div','','inline-drawer-icon fa-solid fa-circle-chevron-down down')
  const root=add(drawer,'div','','inline-drawer-content')
  const box=add(root,'details')
  add(box,'summary','Подключение')
  const config=context().extensionSettings.pulseDirect??={}
  let api={chat:!!config.chat,profile:config.profile||'',gemini:!!config.gemini,url:config.url||'',model:config.model||'',key:''}
+ analysisApi=api
  box.open=!api.chat&&(!api.url||!!config.needsKey)
  const mode=add(add(box,'label','Модель для анализа'),'select','','text_pole')
  add(mode,'option','Отдельное подключение').value='direct'
@@ -219,6 +238,7 @@ function init(){
  if(!next.chat&&!next.profile&&!next.model){message.textContent='Выбери модель или введи её ID.';return}
  pending?.abort()
  api=next
+ analysisApi=api
  config.chat=!!api.chat
  config.profile=api.profile||''
  config.gemini=!!api.gemini
@@ -254,7 +274,7 @@ function init(){
  const original=api
  if(config.needsKey)restoreKey(context().accountStorage,api.url).then(value=>{
  if(value&&original===api&&!key.value&&config.needsKey&&key.placeholder!=='Введите ключ'){
- api.key=value;key.placeholder='Ключ сохранён';refresh()
+ api.key=value;analysisApi=api;key.placeholder='Ключ сохранён';refresh()
  }
  }).catch(()=>{message.textContent='Введи ключ заново на этом устройстве.'})
  function refresh(autoId=null){
