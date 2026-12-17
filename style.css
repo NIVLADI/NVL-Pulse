@@ -36,3 +36,12 @@
 #nvl-pulse details { border: 1px solid var(--SmartThemeBorderColor, currentColor); border-radius: .55em; padding: 0 .65em; margin: .45em 0; }
 #nvl-pulse details[open] { padding-bottom: .6em; }
 #nvl-pulse select { text-overflow: ellipsis; }
+#nvl-pulse label:has(> input[type=checkbox]) {display:flex;align-items:center;gap:.45em}
+#nvl-pulse label input[type=checkbox] {flex:none;margin:0}
+#nvl-pulse .pulse-start {border-block:1px solid var(--SmartThemeBorderColor,currentColor);margin:.6em 0}
+#chat .pulse-scene {position:relative;padding:.7em 3em .7em .8em;border-inline-start:2px solid currentColor;font-size:.92em;line-height:1.45;overflow-wrap:anywhere}
+#chat .pulse-scene .pulse-orb {position:absolute;right:.1em;top:.1em;width:2.1em;height:2.1em;font-size:1.12em;border-radius:50%;display:grid;place-items:center}
+dialog.pulse-dialog {width:min(92vw,30rem);max-height:80dvh;overflow:auto;background:var(--SmartThemeBlurTintColor,Canvas);color:var(--SmartThemeBodyColor,CanvasText);backdrop-filter:blur(20px);padding:1em;border:1px solid var(--SmartThemeBorderColor,currentColor);border-radius:1em;margin:auto;text-align:left}
+.pulse-dialog .pulse-close {float:right;width:auto;padding:.45em;height:auto}
+.pulse-dialog progress {width:100%;height:.65em;margin-bottom:.75em}
+.pulse-dialog article {padding-block:1em;border-top:1px solid var(--SmartThemeBorderColor,currentColor)}
